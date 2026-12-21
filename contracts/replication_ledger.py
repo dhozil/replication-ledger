@@ -158,12 +158,13 @@ class ReplicationLedger(gl.Contract):
         study = self.studies[study_id]
         if study.reviewed:
             raise gl.vm.UserError('Study already reviewed')
-        claim_hash = hashlib.sha256(study.claim.encode('utf-8')).hexdigest()
-        protocol_hash = hashlib.sha256(study.protocol.encode('utf-8')).hexdigest()
+        snapshot = gl.storage.copy_to_memory(study)
+        claim_hash = hashlib.sha256(snapshot.claim.encode('utf-8')).hexdigest()
+        protocol_hash = hashlib.sha256(snapshot.protocol.encode('utf-8')).hexdigest()
         binding = hashlib.sha256((study_id + ':' + claim_hash + ':' + protocol_hash + ':' +
-                                  study.evidence_sha256).encode()).hexdigest()
-        result = _evaluate(study.claim, study.protocol, study.evidence_url,
-                           study.evidence_sha256, binding)
+                                  snapshot.evidence_sha256).encode()).hexdigest()
+        result = _evaluate(snapshot.claim, snapshot.protocol, snapshot.evidence_url,
+                           snapshot.evidence_sha256, binding)
         if result['binding'] != binding:
             raise gl.vm.UserError('Wrong assessment binding')
         study.status = result['status']
