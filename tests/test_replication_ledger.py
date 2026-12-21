@@ -40,6 +40,7 @@ def test_replicated_assessment_is_recorded(contract, direct_vm, monkeypatch):
     record = contract.get_study('sleep-study')
     assert record['reviewed'] is True
     assert record['finding'] == 'Consensus assessment: replicated'
+    assert contract.is_replicated('sleep-study') is True
 
 
 def test_registration_validation_and_single_review(contract, direct_vm, monkeypatch):
@@ -52,6 +53,7 @@ def test_registration_validation_and_single_review(contract, direct_vm, monkeypa
         register(contract)
     setup_review(direct_vm, {'status': 'inconclusive', 'note': 'Insufficient detail.'}, monkeypatch)
     contract.review('sleep-study')
+    assert contract.is_replicated('sleep-study') is False
     with direct_vm.expect_revert('already reviewed'):
         contract.review('sleep-study')
 

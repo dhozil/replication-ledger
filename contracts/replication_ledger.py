@@ -44,7 +44,10 @@ def _validate_text(value: str, name: str, limit: int) -> None:
 def _fetch(url: str, expected_hash: str) -> str:
     try:
         response = gl.nondet.web.get(url)
-        if getattr(response, 'status', 0) != 200:
+        status = getattr(response, 'status_code', getattr(response, 'status', 0))
+        if status >= 500:
+            raise gl.vm.UserError('[TRANSIENT] Evidence server is temporarily unavailable')
+        if status != 200:
             raise gl.vm.UserError('[EXTERNAL] Evidence URL did not return HTTP 200')
         body = response.body
         if isinstance(body, str):
@@ -101,7 +104,19 @@ def _evaluate(claim: str, protocol: str, url: str, evidence_hash: str,
 
     def validate(leaders_res) -> bool:
         if not isinstance(leaders_res, gl.vm.Return):
-            return False
+            leader_message = getattr(leaders_res, 'message', '')
+            try:
+                judge()
+                return False
+            except gl.vm.UserError as error:
+                validator_message = getattr(error, 'message', str(error))
+                if leader_message.startswith('[EXTERNAL]'):
+                    return validator_message == leader_message
+                if leader_message.startswith('[TRANSIENT]'):
+                    return validator_message.startswith('[TRANSIENT]')
+                return False
+            except Exception:
+                return False
         result = leaders_res.calldata
         if not isinstance(result, dict) or result.get('binding') != binding:
             return False
@@ -164,3 +179,10 @@ class ReplicationLedger(gl.Contract):
         return {'submitter': s.submitter, 'claim': s.claim, 'protocol': s.protocol,
                 'evidence_url': s.evidence_url, 'evidence_sha256': s.evidence_sha256,
                 'reviewed': s.reviewed, 'status': s.status, 'finding': s.finding}
+
+    @gl.public.view
+    def is_replicated(self, study_id: str) -> bool:
+        if study_id not in self.studies:
+            raise gl.vm.UserError('Unknown study')
+        study = self.studies[study_id]
+        return study.reviewed and study.status == 'replicated'
